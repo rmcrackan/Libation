@@ -187,7 +187,14 @@ run() {
   local scan_exit=$?
   if [ "${scan_exit}" -ne 0 ]; then
     error "scan failed (exit ${scan_exit}); skipping liberate. If the log shows Failed to decrypt ExistingAccessToken, see https://getlibation.com/docs/frequently-asked-questions#docker-finds-no-new-books-failed-to-decrypt-existingaccesstoken"
-    exit "${scan_exit}"
+    # Running once: exit with the scan's code so the caller sees the failure.
+    # Running on a schedule: keep going, so a network outage doesn't stop the
+    # container; the next scan comes after SLEEP_TIME, like any other run.
+    if [ "${SLEEP_TIME}" == -1 ]; then
+      exit "${scan_exit}"
+    fi
+    warn "retrying after ${SLEEP_TIME}"
+    return "${scan_exit}"
   fi
   info "liberating books"
   run_child /libation/LibationCli liberate
