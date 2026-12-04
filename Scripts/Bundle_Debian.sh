@@ -30,6 +30,11 @@ fi
 
 ARCH=$(echo $ARCH | sed 's/x64/amd64/')
 
+# dpkg requires '~' so prereleases sort before the final release, whereas GitHub
+# Releases rewrites '~' to '.' in asset names; keep '-' in the outer filename.
+PKG_VERSION="${VERSION//-/\~}"
+FILE_VERSION="${VERSION//\~/-}"
+
 DEB_DIR=./deb
 
 FOLDER_EXEC=$DEB_DIR/usr/lib/libation
@@ -99,7 +104,7 @@ fi
 
 echo "Creating control file..."
 echo "Package: Libation
-Version: $VERSION
+Version: $PKG_VERSION
 Architecture: $ARCH
 Essential: no
 Priority: optional
@@ -117,7 +122,7 @@ if [ "$(uname -s)" == "Darwin" ]; then
   brew install dpkg
 fi
 
-DEB_FILE=Libation.${VERSION}-linux-chardonnay-${ARCH}.deb
+DEB_FILE=Libation.${FILE_VERSION}-linux-chardonnay-${ARCH}.deb
 echo "Creating $DEB_FILE"
 dpkg-deb -Zxz --build $DEB_DIR ./$DEB_FILE
 

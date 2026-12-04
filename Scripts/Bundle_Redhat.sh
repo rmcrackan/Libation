@@ -30,6 +30,11 @@ fi
 
 BASEDIR=$(pwd)
 
+# rpm requires '~' so prereleases sort before the final release, whereas GitHub
+# Releases rewrites '~' to '.' in asset names; keep '-' in the outer filename.
+PKG_VERSION="${VERSION//-/\~}"
+FILE_VERSION="${VERSION//\~/-}"
+
 delfiles=('LinuxConfigApp' 'LinuxConfigApp.deps.json' 'LinuxConfigApp.runtimeconfig.json')
 if [[ "$ARCH" == "x64" ]]
 then
@@ -46,7 +51,7 @@ mkdir -p ~/rpmbuild/BUILD
 mkdir -p ~/rpmbuild/RPMS
 
 echo "Name:           libation
-Version:        ${VERSION}
+Version:        ${PKG_VERSION}
 Release:        1
 Summary:        Liberate your Audible Library
 
@@ -135,4 +140,4 @@ RPM_FILE=$(ls ~/rpmbuild/RPMS/${ARCH_RPM})
 
 mkdir -p bundle
 
-mv ~/rpmbuild/RPMS/${ARCH_RPM}/$RPM_FILE "./bundle/Libation.${VERSION}-linux-chardonnay-${ARCH}.rpm"
+mv ~/rpmbuild/RPMS/${ARCH_RPM}/$RPM_FILE "./bundle/Libation.${FILE_VERSION}-linux-chardonnay-${ARCH}.rpm"
