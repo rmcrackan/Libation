@@ -35,6 +35,8 @@ public partial class AboutDialog : Form
 
 		var toolTip = new ToolTip();
 		toolTip.SetToolTip(releaseNotesLbl, "View Release Notes");
+		includePreReleaseCbox.Checked = Configuration.Instance.CheckForPreRelease;
+		toolTip.SetToolTip(includePreReleaseCbox, "Include pre-release versions (alphas, betas, and release candidates) for this check without changing Settings.");
 	}
 
 	private void ContributorLabel_LinkClicked(object? sender, LinkLabelLinkClickedEventArgs e)
@@ -58,10 +60,12 @@ public partial class AboutDialog : Form
 		upgrader.DownloadCompleted += (_, _) => form1?.Invoke(() => form1.upgradeLbl.Visible = form1.upgradePb.Visible = false);
 
 		checkForUpgradeBtn.Enabled = false;
+		includePreReleaseCbox.Enabled = false;
 		NuGetVersion? latestVersion = null;
-		var result = await upgrader.CheckForUpgradeAsync(OnUpgradeAvailable);
+		var result = await upgrader.CheckForUpgradeAsync(OnUpgradeAvailable, includePreReleaseCbox.Checked);
 
 		checkForUpgradeBtn.Enabled = true;
+		includePreReleaseCbox.Enabled = true;
 		checkForUpgradeBtn.Text = result.Outcome switch
 		{
 			VersionCheckOutcome.UpToDate => "Libation is up to date. Check Again.",

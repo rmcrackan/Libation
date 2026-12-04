@@ -46,11 +46,11 @@ public class UpgradeEventArgs
 
 public class Upgrader : UpgraderBase
 {
-	protected override async Task<VersionCheckResult> CheckForUpgradeAsync()
+	protected override async Task<VersionCheckResult> CheckForUpgradeAsync(bool includePreRelease)
 	{
 		try
 		{
-			return await Task.Run(() => LibationScaffolding.GetLatestRelease(Configuration.Instance.CheckForPreRelease));
+			return await Task.Run(() => LibationScaffolding.GetLatestRelease(includePreRelease));
 		}
 		catch (Exception ex)
 		{
@@ -146,9 +146,11 @@ public class MockUpgrader : UpgraderBase
 	public bool CheckForUpgradeSucceeds { get; set; } = true;
 	public bool DownloadUpgradeSucceeds { get; set; } = true;
 	public string? MockUpgradeBundle { get; set; }
+	public bool? LastIncludePreRelease { get; private set; }
 
-	protected override Task<VersionCheckResult> CheckForUpgradeAsync()
+	protected override Task<VersionCheckResult> CheckForUpgradeAsync(bool includePreRelease)
 	{
+		LastIncludePreRelease = includePreRelease;
 		if (!CheckForUpgradeSucceeds)
 		{
 			OnUpgradeFailed("Mock Check For Upgrade Failed", null);
@@ -212,7 +214,7 @@ public abstract class UpgraderBase
 	protected void OnDownloadProgress(DownloadProgress args) => DownloadProgress?.Invoke(this, args);
 	protected void OnUpgradeFailed(string message, Exception? ex)
 		=> UpgradeFailed?.Invoke(this, (message + Environment.NewLine + Environment.NewLine + ex?.Message).Trim());
-	protected abstract Task<VersionCheckResult> CheckForUpgradeAsync();
+	protected abstract Task<VersionCheckResult> CheckForUpgradeAsync(bool includePreRelease);
 	protected abstract Task<string?> DownloadUpgradeAsync(UpgradeProperties upgradeProperties);
 
 	/// <summary>
@@ -253,12 +255,16 @@ public abstract class UpgraderBase
 		await CheckForUpgradeAsync(upgradeAvailableHandler);
 	}
 
-	/// <summary>Check for upgrade and invoke <paramref name="upgradeAvailableHandler"/> if an update is available. Returns the check outcome so the UI can show "up to date", "update available", or "unable to determine".</summary>
-	public async Task<VersionCheckResult> CheckForUpgradeAsync(Func<UpgradeEventArgs, Task> upgradeAvailableHandler)
+	/// <summary>Check for upgrade using <see cref="Configuration.CheckForPreRelease"/> and invoke <paramref name="upgradeAvailableHandler"/> if an update is available. Returns the check outcome so the UI can show "up to date", "update available", or "unable to determine".</summary>
+	public Task<VersionCheckResult> CheckForUpgradeAsync(Func<UpgradeEventArgs, Task> upgradeAvailableHandler)
+		=> CheckForUpgradeAsync(upgradeAvailableHandler, Configuration.Instance.CheckForPreRelease);
+
+	/// <summary>Check for upgrade with an explicit <paramref name="includePreRelease"/> choice and invoke <paramref name="upgradeAvailableHandler"/> if an update is available. Returns the check outcome so the UI can show "up to date", "update available", or "unable to determine".</summary>
+	public async Task<VersionCheckResult> CheckForUpgradeAsync(Func<UpgradeEventArgs, Task> upgradeAvailableHandler, bool includePreRelease)
 	{
 		try
 		{
-			var result = await CheckForUpgradeAsync();
+			var result = await CheckForUpgradeAsync(includePreRelease);
 
 			if (result.Outcome != VersionCheckOutcome.UpdateAvailable || result.UpgradeProperties is not UpgradeProperties upgradeProperties)
 				return result;

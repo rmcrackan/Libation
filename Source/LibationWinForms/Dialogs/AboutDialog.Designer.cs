@@ -31,6 +31,7 @@
 			pictureBox1 = new System.Windows.Forms.PictureBox();
 			releaseNotesLbl = new System.Windows.Forms.LinkLabel();
 			checkForUpgradeBtn = new System.Windows.Forms.Button();
+			includePreReleaseCbox = new System.Windows.Forms.CheckBox();
 			getLibationLbl = new System.Windows.Forms.LinkLabel();
 			donateLbl = new System.Windows.Forms.LinkLabel();
 			rmcrackanLbl = new System.Windows.Forms.LinkLabel();
@@ -49,9 +50,9 @@
 			// 
 			pictureBox1.Anchor = System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right;
 			pictureBox1.Image = Properties.Resources.cheers;
-			pictureBox1.Location = new System.Drawing.Point(12, 91);
+			pictureBox1.Location = new System.Drawing.Point(12, 118);
 			pictureBox1.Name = "pictureBox1";
-			pictureBox1.Size = new System.Drawing.Size(410, 210);
+			pictureBox1.Size = new System.Drawing.Size(410, 183);
 			pictureBox1.SizeMode = System.Windows.Forms.PictureBoxSizeMode.Zoom;
 			pictureBox1.TabIndex = 0;
 			pictureBox1.TabStop = false;
@@ -79,6 +80,16 @@
 			checkForUpgradeBtn.Text = "Check for Upgrade";
 			checkForUpgradeBtn.UseVisualStyleBackColor = true;
 			checkForUpgradeBtn.Click += checkForUpgradeBtn_Click;
+			// 
+			// includePreReleaseCbox
+			// 
+			includePreReleaseCbox.AutoSize = true;
+			includePreReleaseCbox.Location = new System.Drawing.Point(12, 91);
+			includePreReleaseCbox.Name = "includePreReleaseCbox";
+			includePreReleaseCbox.Size = new System.Drawing.Size(134, 19);
+			includePreReleaseCbox.TabIndex = 11;
+			includePreReleaseCbox.Text = "Include pre-releases";
+			includePreReleaseCbox.UseVisualStyleBackColor = true;
 			// 
 			// getLibationLbl
 			// 
@@ -210,6 +221,7 @@
 			Controls.Add(donateLbl);
 			Controls.Add(getLibationLbl);
 			Controls.Add(checkForUpgradeBtn);
+			Controls.Add(includePreReleaseCbox);
 			Controls.Add(releaseNotesLbl);
 			Controls.Add(pictureBox1);
 			MinimumSize = new System.Drawing.Size(445, 530);
@@ -228,6 +240,7 @@
 		private System.Windows.Forms.PictureBox pictureBox1;
 		private System.Windows.Forms.LinkLabel releaseNotesLbl;
 		private System.Windows.Forms.Button checkForUpgradeBtn;
+		private System.Windows.Forms.CheckBox includePreReleaseCbox;
 		private System.Windows.Forms.LinkLabel getLibationLbl;
 		private System.Windows.Forms.LinkLabel donateLbl;
 		private System.Windows.Forms.LinkLabel rmcrackanLbl;

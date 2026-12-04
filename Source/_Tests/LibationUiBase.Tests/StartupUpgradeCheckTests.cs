@@ -65,6 +65,36 @@ public class StartupUpgradeCheckTests
 		StringAssert.Contains(failures[0], CheckRanMessage);
 	}
 
+	[TestMethod]
+	public async Task Default_check_uses_CheckForPreRelease_setting()
+	{
+		var config = Configuration.CreateMockInstance();
+		config.CheckForPreRelease = false;
+
+		var (upgrader, _) = BuildUpgraderThatFailsItsCheck();
+		await upgrader.CheckForUpgradeAsync(ShouldNotBeCalled);
+		Assert.IsFalse(upgrader.LastIncludePreRelease);
+
+		config.CheckForPreRelease = true;
+		await upgrader.CheckForUpgradeAsync(ShouldNotBeCalled);
+		Assert.IsTrue(upgrader.LastIncludePreRelease);
+	}
+
+	[TestMethod]
+	[DataRow(false, true)]
+	[DataRow(true, false)]
+	public async Task Explicit_prerelease_override_does_not_mutate_setting(bool settingValue, bool overrideValue)
+	{
+		var config = Configuration.CreateMockInstance();
+		config.CheckForPreRelease = settingValue;
+
+		var (upgrader, _) = BuildUpgraderThatFailsItsCheck();
+		await upgrader.CheckForUpgradeAsync(ShouldNotBeCalled, overrideValue);
+
+		Assert.AreEqual(overrideValue, upgrader.LastIncludePreRelease);
+		Assert.AreEqual(settingValue, config.CheckForPreRelease);
+	}
+
 	private static (MockUpgrader Upgrader, List<string> Failures) BuildUpgraderThatFailsItsCheck()
 	{
 		var upgrader = new MockUpgrader { CheckForUpgradeSucceeds = false };
