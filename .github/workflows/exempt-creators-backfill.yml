@@ -1,10 +1,12 @@
-# One-time or occasional backfill: add `exempt` to open issues/PRs opened by
-# rmcrackan or Mbucari that predate exempt-creators.yml. Run from Actions →
-# "Exempt creators backfill" → Run workflow.
+# One-time or scheduled backfill: add `exempt` to open issues/PRs opened by
+# rmcrackan or Mbucari (including fork PRs, which pull_request skips).
+# Runs daily at 23:00 UTC, an hour before stale.yml runs at 00:00 UTC.
 ---
 name: Exempt creators backfill
 
 on:
+  schedule:
+    - cron: '0 23 * * *'
   workflow_dispatch:
 
 permissions:
