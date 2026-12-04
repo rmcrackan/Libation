@@ -79,7 +79,7 @@ sudo docker run -d \
   rmcrackan/libation:latest
 ```
 
-By default the container will scan for new books once and download any new ones. This is configurable by passing in a value for the `SLEEP_TIME` environment variable. For example, if you pass in `10m` it will keep running, scan for new books, and download them every 10 minutes.
+By default the container will scan for new books once and download any new ones. This is configurable by passing in a value for the `SLEEP_TIME` environment variable. For example, if you pass in `10m` it will keep running, scan for new books, and download them every 10 minutes. If a scan fails while running this way (for example during a network outage), the error is logged, that run skips downloading, and the container tries again after the next `SLEEP_TIME` instead of exiting. With the default `-1`, a failed scan still exits with the scan's exit code.
 
 ```bash
 sudo docker run -d \
