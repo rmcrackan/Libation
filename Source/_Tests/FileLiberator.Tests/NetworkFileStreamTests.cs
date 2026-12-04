@@ -86,7 +86,30 @@ public class NetworkFileStreamTests
 		CollectionAssert.AreEqual(payload, await File.ReadAllBytesAsync(savePath));
 	}
 
-	private sealed class PrematureEofHandler(byte[] payload, int maxBytesPerResponse) : HttpMessageHandler
+	[TestMethod]
+	public async Task download_fails_on_premature_eof_without_progress()
+	{
+		const int bytesPerResponse = 1024 * 1024 + 64 * 1024;
+		const int totalBytes = 4 * bytesPerResponse;
+		var payload = new byte[totalBytes];
+		new Random(100).NextBytes(payload);
+
+		using var handler = new PrematureEofHandler(payload, bytesPerResponse, maxRequestsWithData: 1);
+		var savePath = Path.Combine(root, "eof-stall.aaxc");
+
+		using var nfs = new NetworkFileStream(savePath, new Uri("http://localhost/eof-stall.aaxc"))
+		{
+			MessageHandler = handler
+		};
+		await nfs.BeginDownloadingAsync();
+		await nfs.DownloadTask!;
+
+		Assert.IsNotNull(nfs.DownloadException);
+		Assert.AreEqual(2, handler.RequestCount);
+		Assert.IsTrue(nfs.WritePosition > 1024 * 1024 && nfs.WritePosition <= bytesPerResponse);
+	}
+
+	private sealed class PrematureEofHandler(byte[] payload, int maxBytesPerResponse, int maxRequestsWithData = int.MaxValue) : HttpMessageHandler
 	{
 		public int RequestCount { get; private set; }
 
@@ -98,7 +121,8 @@ public class NetworkFileStreamTests
 				: 0;
 
 			var remaining = payload.Length - (int)rangeStart;
-			var stream = new TruncatingReadStream(payload, (int)rangeStart, Math.Min(remaining, maxBytesPerResponse));
+			var toSend = RequestCount <= maxRequestsWithData ? Math.Min(remaining, maxBytesPerResponse) : 0;
+			var stream = new TruncatingReadStream(payload, (int)rangeStart, toSend);
 			var content = new StreamContent(stream);
 			content.Headers.ContentLength = remaining;
 			if (rangeStart > 0)
