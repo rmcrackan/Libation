@@ -8,7 +8,9 @@ name: Exempt specific creators
 on:
   issues:
     types: [opened]
-  pull_request_target:
+  # GitHub blocks pull_request_target by default on public repos unless an event
+  # policy is configured; use pull_request and skip fork PRs (read-only token).
+  pull_request:
     types: [opened]
 
 permissions:
@@ -23,7 +25,8 @@ jobs:
         if: >-
           (github.event_name == 'issues' &&
           contains(fromJSON('["rmcrackan","Mbucari"]'), github.event.issue.user.login)) ||
-          (github.event_name == 'pull_request_target' &&
+          (github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
           contains(fromJSON('["rmcrackan","Mbucari"]'), github.event.pull_request.user.login))
         uses: actions/github-script@v9
         with:
