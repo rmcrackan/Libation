@@ -3,6 +3,8 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.IO;
 using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -56,6 +58,81 @@ public class NetworkFileStreamTests
 
 		Assert.IsNotNull(nfs.DownloadException);
 		Assert.IsTrue(nfs.WritePosition > 1024 * 1024 && nfs.WritePosition <= bytesPerResponse);
+	}
+
+	[TestMethod]
+	public async Task download_resumes_past_five_premature_eofs_when_making_progress()
+	{
+		// Triggers PrematureEofException (ReadAsync returning 0 before Content-Length) 7 times.
+		// Prior to removing MAX_EOF_RETRIES = 5, this failed on the 6th premature EOF.
+		const int bytesPerResponse = 1024 * 1024 + 64 * 1024;
+		const int totalBytes = 8 * bytesPerResponse;
+		var payload = new byte[totalBytes];
+		new Random(99).NextBytes(payload);
+
+		using var handler = new PrematureEofHandler(payload, bytesPerResponse);
+		var savePath = Path.Combine(root, "eof-book.aaxc");
+
+		using var nfs = new NetworkFileStream(savePath, new Uri("http://localhost/eof-book.aaxc"))
+		{
+			MessageHandler = handler
+		};
+		await nfs.BeginDownloadingAsync();
+		await nfs.DownloadTask!;
+
+		Assert.IsNull(nfs.DownloadException);
+		Assert.AreEqual(totalBytes, nfs.WritePosition);
+		Assert.AreEqual(8, handler.RequestCount);
+		CollectionAssert.AreEqual(payload, await File.ReadAllBytesAsync(savePath));
+	}
+
+	private sealed class PrematureEofHandler(byte[] payload, int maxBytesPerResponse) : HttpMessageHandler
+	{
+		public int RequestCount { get; private set; }
+
+		protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+		{
+			RequestCount++;
+			var rangeStart = request.Headers.Range?.Ranges is { Count: > 0 } ranges
+				? ranges.GetEnumerator() is var e && e.MoveNext() ? e.Current.From ?? 0 : 0
+				: 0;
+
+			var remaining = payload.Length - (int)rangeStart;
+			var stream = new TruncatingReadStream(payload, (int)rangeStart, Math.Min(remaining, maxBytesPerResponse));
+			var content = new StreamContent(stream);
+			content.Headers.ContentLength = remaining;
+			if (rangeStart > 0)
+				content.Headers.ContentRange = new ContentRangeHeaderValue(rangeStart, payload.Length - 1, payload.Length);
+
+			var response = new HttpResponseMessage(rangeStart > 0 ? HttpStatusCode.PartialContent : HttpStatusCode.OK)
+			{
+				Content = content
+			};
+			return Task.FromResult(response);
+		}
+	}
+
+	private sealed class TruncatingReadStream(byte[] payload, int offset, int maxBytes) : Stream
+	{
+		private int _pos;
+
+		public override bool CanRead => true;
+		public override bool CanSeek => false;
+		public override bool CanWrite => false;
+		public override long Length => throw new NotSupportedException();
+		public override long Position { get => _pos; set => throw new NotSupportedException(); }
+		public override void Flush() { }
+		public override int Read(byte[] buffer, int destOffset, int count)
+		{
+			var n = Math.Min(count, maxBytes - _pos);
+			if (n <= 0) return 0;
+			Buffer.BlockCopy(payload, offset + _pos, buffer, destOffset, n);
+			_pos += n;
+			return n;
+		}
+		public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+		public override void SetLength(long value) => throw new NotSupportedException();
+		public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 	}
 
 	/// <summary>
