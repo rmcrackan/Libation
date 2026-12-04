@@ -186,6 +186,7 @@ public class NetworkFileStream : Stream, IUpdatable
 
     // avoid infinite retry loops if the server consistently fails for a particular title
     private const int MAX_TLS_RETRIES = 5;
+    private const int MAX_NO_PROGRESS_RETRIES = 3;
 
     private sealed class PrematureEofException(string message) : WebException(message);
 
@@ -196,6 +197,7 @@ public class NetworkFileStream : Stream, IUpdatable
 			var startPosition = WritePosition;
 
             var tlsRetryCount = 0;
+            var noProgressRetryCount = 0;
             while (WritePosition < ContentLength && !IsCancelled)
 			{
 				try
@@ -203,16 +205,17 @@ public class NetworkFileStream : Stream, IUpdatable
 					await DownloadToFile(blockResponse);
 					if (WritePosition < ContentLength && !IsCancelled)
 					{
-						if (WritePosition == startPosition)
+						if (!await TryWaitForNoProgressRetryAsync(startPosition))
 							throw new WebException($"Download made no progress at position 0x{WritePosition:X10} of 0x{ContentLength:X10}.");
 						(startPosition, blockResponse) = await resumeFromWritePositionAsync(client, blockResponse);
 					}
 				}
 				catch (HttpIOException e)
 					when (e.HttpRequestError is HttpRequestError.ResponseEnded
-							&& WritePosition != startPosition
 							&& WritePosition < ContentLength && !IsCancelled)
 				{
+					if (!await TryWaitForNoProgressRetryAsync(startPosition))
+						throw;
 					Serilog.Log.Logger.Debug($"The download connection ended before the file completed downloading all 0x{ContentLength:X10} bytes");
 					(startPosition, blockResponse) = await resumeFromWritePositionAsync(client, blockResponse);
                 }
@@ -222,18 +225,33 @@ public class NetworkFileStream : Stream, IUpdatable
                             && WritePosition < ContentLength && !IsCancelled
 							&& ++tlsRetryCount <= MAX_TLS_RETRIES)
                 {
+                    noProgressRetryCount = 0;
                     Serilog.Log.Logger.Warning($"TLS decryption failure at position 0x{WritePosition:X10}. Reconnecting and resuming download.");
                     (startPosition, blockResponse) = await resumeFromWritePositionAsync(client, blockResponse);
                 }
                 catch (PrematureEofException)
-                    when (WritePosition != startPosition
-                            && WritePosition < ContentLength && !IsCancelled)
+                    when (WritePosition < ContentLength && !IsCancelled)
                 {
+                    if (!await TryWaitForNoProgressRetryAsync(startPosition))
+                        throw;
                     Serilog.Log.Logger.Warning(
                         "Download stream from {Host} ended early at 0x{WritePosition:X10}/0x{ContentLength:X10}. Reconnecting and resuming download.",
                         Uri.Host, WritePosition, ContentLength);
                     (startPosition, blockResponse) = await resumeFromWritePositionAsync(client, blockResponse);
                 }
+            }
+
+            async Task<bool> TryWaitForNoProgressRetryAsync(long chunkStartPosition)
+            {
+                if (WritePosition != chunkStartPosition)
+                {
+                    noProgressRetryCount = 0;
+                    return true;
+                }
+                if (++noProgressRetryCount > MAX_NO_PROGRESS_RETRIES)
+                    return false;
+                await Task.Delay(250 * noProgressRetryCount, _cancellationSource.Token);
+                return true;
             }
 		}
 		catch (Exception ex)

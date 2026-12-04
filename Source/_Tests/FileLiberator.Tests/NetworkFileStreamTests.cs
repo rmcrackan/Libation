@@ -105,12 +105,43 @@ public class NetworkFileStreamTests
 		await nfs.DownloadTask!;
 
 		Assert.IsNotNull(nfs.DownloadException);
-		Assert.AreEqual(2, handler.RequestCount);
+		Assert.AreEqual(5, handler.RequestCount);
 		Assert.IsTrue(nfs.WritePosition > 1024 * 1024 && nfs.WritePosition <= bytesPerResponse);
 	}
 
-	private sealed class PrematureEofHandler(byte[] payload, int maxBytesPerResponse, int maxRequestsWithData = int.MaxValue) : HttpMessageHandler
+	[TestMethod]
+	public async Task download_recovers_from_transient_no_progress_interruptions_and_resets_counter()
 	{
+		const int bytesPerResponse = 1024 * 1024 + 64 * 1024;
+		const int totalBytes = 4 * bytesPerResponse;
+		var payload = new byte[totalBytes];
+		new Random(101).NextBytes(payload);
+
+		// Requests 2,3 stall (0 bytes), request 4 makes progress (resets counter),
+		// requests 5,6 stall again (0 bytes), and remaining requests finish the download.
+		using var handler = new PrematureEofHandler(
+			payload,
+			req => req is 2 or 3 or 5 or 6 ? 0 : bytesPerResponse);
+		var savePath = Path.Combine(root, "eof-transient-stall.aaxc");
+
+		using var nfs = new NetworkFileStream(savePath, new Uri("http://localhost/eof-transient-stall.aaxc"))
+		{
+			MessageHandler = handler
+		};
+		await nfs.BeginDownloadingAsync();
+		await nfs.DownloadTask!;
+
+		Assert.IsNull(nfs.DownloadException);
+		Assert.AreEqual(totalBytes, nfs.WritePosition);
+		Assert.AreEqual(8, handler.RequestCount);
+		CollectionAssert.AreEqual(payload, await File.ReadAllBytesAsync(savePath));
+	}
+
+	private sealed class PrematureEofHandler(byte[] payload, Func<int, int> bytesForRequest) : HttpMessageHandler
+	{
+		public PrematureEofHandler(byte[] payload, int maxBytesPerResponse, int maxRequestsWithData = int.MaxValue)
+			: this(payload, req => req <= maxRequestsWithData ? maxBytesPerResponse : 0) { }
+
 		public int RequestCount { get; private set; }
 
 		protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -121,7 +152,7 @@ public class NetworkFileStreamTests
 				: 0;
 
 			var remaining = payload.Length - (int)rangeStart;
-			var toSend = RequestCount <= maxRequestsWithData ? Math.Min(remaining, maxBytesPerResponse) : 0;
+			var toSend = Math.Min(remaining, bytesForRequest(RequestCount));
 			var stream = new TruncatingReadStream(payload, (int)rangeStart, toSend);
 			var content = new StreamContent(stream);
 			content.Headers.ContentLength = remaining;
