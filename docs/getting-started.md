@@ -47,10 +47,10 @@ Pre-releases let you get urgent fixes—such as responses to Audible API or DRM 
 > [!NOTE]
 > **Upgrading from 14.2.5 or earlier:** The pre-release checkbox does not exist in `14.2.5` or older versions. To move from `14.2.5` to a release candidate, [download and install it manually](https://github.com/rmcrackan/Libation/releases/tag/v14.3.0-rc.2) first (or check the [Releases page](https://github.com/rmcrackan/Libation/releases) for the latest `Pre-release` tag). Once you are on `14.3.0-rc.1` or newer, the checkbox is available for future pre-releases.
 
-### How to check for pre-releases automatically
-1. Open **Settings -> Important** and check **Include pre-releases when checking for Libation updates**.
-2. Save your settings.
-3. Restart Libation (if **Check for new Libation versions at startup** is enabled) or open **About... -> Check for Upgrade** to download and install the latest pre-release.
+### How to check for pre-releases
+
+- **One-off check (stay on stable afterward):** Open **About...**, check **Include pre-releases**, and click **Check for Upgrade**. This checks for the latest pre-release once without changing your Settings, so you will automatically move to the next stable release when it ships without continuing on future alphas/betas.
+- **Ongoing pre-release updates:** Open **Settings -> Important**, check **Include pre-releases when checking for Libation updates**, and save. Libation will then include pre-releases in startup checks (if **Check for new Libation versions at startup** is enabled) and in **About... -> Check for Upgrade**.
 
 If an in-app upgrade fails on Windows or is unavailable on Linux, see [Windows `Program Files` upgrades](/docs/advanced/troubleshoot#windows-program-files-upgrade) or [Linux in-app upgrades](/docs/advanced/troubleshoot#linux-in-app-upgrade).
 

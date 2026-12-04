@@ -304,7 +304,7 @@ These errors come from Audible refusing to grant a download license. Depending o
 
 **Recommended fix — upgrade to the 14.3.0 release candidate:**
 - **If you are on `14.2.5` or earlier (manual upgrade):** The pre-release checkbox is not in `14.2.5`, so download and install the release candidate manually from [GitHub Releases (`v14.3.0-rc.2`)](https://github.com/rmcrackan/Libation/releases/tag/v14.3.0-rc.2) (or check the [Releases page](https://github.com/rmcrackan/Libation/releases) for the newest `Pre-release` tag). Docker users should pull the explicit release-candidate tag rather than `:latest`.
-- **If you are already on `14.3.0-rc.1` or newer (automatic upgrade):** Open **Settings -> Important**, check **Include pre-releases when checking for Libation updates**, save, then open **About... -> Check for Upgrade**. If the in-app upgrade fails, see [Windows `Program Files` upgrades](#windows-program-files-upgrade) or [Linux in-app upgrades](#linux-in-app-upgrade).
+- **If you are already on `14.3.0-rc.1` or newer (automatic upgrade):** Open **About...**, check **Include pre-releases** (in `14.3.0-rc.3+`), and click **Check for Upgrade**—or enable **Include pre-releases when checking for Libation updates** in **Settings -> Important** and save before checking **About... -> Check for Upgrade**. If the in-app upgrade fails, see [Windows `Program Files` upgrades](#windows-program-files-upgrade) or [Linux in-app upgrades](#linux-in-app-upgrade).
 
 For details on what the pre-release channel includes, see [Pre-release updates](/docs/getting-started#pre-release-updates).
 
