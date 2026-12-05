@@ -23,7 +23,7 @@ Nearly 100% of the difference is look and feel -- it's a matter of preference.
 | Chardonnay | `%LocalAppData%\Libation` |
 | Classic | `%LocalAppData%\Libation-Classic` |
 
-Do not install to `Program Files`. Read-only install folders break configuration and in-app updates.
+Do not install to `Program Files`. Read-only install folders break configuration and in-app updates (see [Troubleshooting](/docs/advanced/troubleshoot#windows-program-files-upgrade)).
 
 **Portable (advanced):** download the `.zip` instead, extract to a folder you can write to, and run `Libation.exe` from that folder. Zips are also what the in-app updater uses when you choose to upgrade from inside Libation. Extract to a normal local path, not inside OneDrive or another synced folder - see [Troubleshooting](/docs/advanced/troubleshoot#windows-cloud-sync-install).
 
@@ -36,6 +36,33 @@ Requires 64-bit Windows 10 or later. Older versions of Windows are not supported
 
 - [Linux](./installation/linux.md) (if you use **Snap**, read the [Snap](./installation/linux.md#snap) section after each refresh so `appsettings.json` and `LibationFiles` stay on the same revision)
 - [MacOS](./installation/mac.md)
+
+## Pre-release updates (alphas, betas, and release candidates) {#pre-release-updates}
+
+By default, Libation only checks for stable releases. Starting in **14.3.0-rc.1**, you can opt into pre-release builds (alphas, betas, and release candidates) from inside the app.
+
+### Why pre-releases exist
+Pre-releases let you get urgent fixes—such as responses to Audible API or DRM changes—before a full stable release has finished testing. Because they are still being tested, they are off by default.
+
+> [!NOTE]
+> **Upgrading from 14.2.5 or earlier:** The pre-release checkbox does not exist in `14.2.5` or older versions. To move from `14.2.5` to a release candidate, [download and install it manually](https://github.com/rmcrackan/Libation/releases/tag/v14.3.0-rc.2) first (or check the [Releases page](https://github.com/rmcrackan/Libation/releases) for the latest `Pre-release` tag). Once you are on `14.3.0-rc.1` or newer, the checkbox is available for future pre-releases.
+
+### How to check for pre-releases automatically
+1. Open **Settings -> Important** and check **Include pre-releases when checking for Libation updates**.
+2. Save your settings.
+3. Restart Libation (if **Check for new Libation versions at startup** is enabled) or open **About... -> Check for Upgrade** to download and install the latest pre-release.
+
+If an in-app upgrade fails on Windows or is unavailable on Linux, see [Windows `Program Files` upgrades](/docs/advanced/troubleshoot#windows-program-files-upgrade) or [Linux in-app upgrades](/docs/advanced/troubleshoot#linux-in-app-upgrade).
+
+### What's new in 14.3.0 release candidates
+Upgrading from `14.2.5` (or earlier) to `14.3.0-rc.*` enables:
+- **Automatic recovery from Audible `CustomerThrottled` / obsolete device registration errors:** Instead of failing downloads or requiring you to delete and re-add accounts, Libation detects obsolete registration throttling, switches your profile to Android + Widevine, preserves all accounts and marketplaces, prompts for a fresh sign-in, and clears stalled download deferrals automatically.
+- **Updated Audible authentication:** Adds support for Audible's newer Bearer token authentication with automatic fallback to legacy tokens when needed.
+- **Pre-release update channel:** Adds **Include pre-releases when checking for Libation updates** (including `libationcli version --check-for-upgrade` support).
+- **Clearer download error reporting and platform fixes:** Surfaces real failure causes (such as a full disk) instead of generic download errors, explains `audible://` browser sign-in links, and fixes Linux Wayland blank sign-in windows.
+
+> [!WARNING]
+> **Downgrading back to 14.2.5 or earlier:** Pre-releases record `-rc.X` version tags in your database, which older versions fail to parse (`FormatException`). If you ever downgrade from a pre-release back to `14.2.5`, see [Library fails to load after downgrading from a pre-release](/docs/advanced/troubleshoot#library-fails-to-load-after-downgrading-from-a-pre-release-formatexception).
 
 ## Create Accounts
 
