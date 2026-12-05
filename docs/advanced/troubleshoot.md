@@ -202,6 +202,17 @@ Install Libation to a normal local path, not inside OneDrive, Dropbox, or a simi
 
 Sync clients replace files with placeholders, restore old copies, and leave conflict copies behind. Inside an install folder that breaks in-app upgrades, and inside your Libation data folder it can corrupt the search index.
 
+### In-app upgrade fails when installed in `Program Files` {#windows-program-files-upgrade}
+
+**Symptoms:** Libation prompts to upgrade, downloads the update, and then fails during extraction/installation (or `appsettings.json` changes do not stick).
+
+**Cause:** Windows protects `Program Files` and `Program Files (x86)` with restricted write permissions. Non-elevated Libation runs cannot write configuration files there, and the in-app updater (`ZipExtractor`) must request UAC elevation—which fails if you do not have admin rights, dismiss the prompt, or Windows/security software blocks modifying `Program Files`.
+
+**Fix:** Do not install Libation in `Program Files`.
+1. Quit Libation completely.
+2. Download the latest `*-setup.exe` installer from [Releases](https://github.com/rmcrackan/Libation/releases) (it installs to `%LocalAppData%\Libation` or `%LocalAppData%\Libation-Classic`, which requires no admin rights), **or** extract the `.zip` to a user-writable folder such as `C:\Apps\Libation`.
+3. Remove the old `Program Files` installation. Your library database and settings in `%UserProfile%\Libation` are separate and will remain intact.
+
 ### Hangover (Windows)
 
 Hangover.exe is located in the folder containing Libation.exe. Double-click it to run it.
@@ -259,6 +270,19 @@ On some Linux setups the home directory or default temp area sits on a stacked o
 
 **What to try:** In **Settings -> Download/Decrypt**, set **Books** and the **in-progress / temporary** location (the folder used while files are downloaded and decrypted) to **shorter paths** on a normal, unencrypted volume if you can—for example an external drive mounted without an extra encryption layer. A user on Mint described this approach in [GitHub issue #1199](https://github.com/rmcrackan/Libation/issues/1199) (that thread also mentions `MissingMethodException`, which usually indicates a mismatched or partial install rather than path length alone).
 
+### In-app upgrade is unavailable or fails on Linux {#linux-in-app-upgrade}
+
+**Symptoms:** **About... -> Check for Upgrade** tells you that in-app upgrades are not supported, or downloading an update fails when launching the package manager.
+
+**Cause:** Libation's Linux in-app updater only supports `.deb` and `.rpm` installations (detected via `/usr/bin/libation` or `/bin/libation`) and delegates installation to `apt`, `dnf`, `dnf5`, or `yum` via `pkexec`. It cannot self-update when installed through:
+- **Snap, AppImage, AUR (`libation`), or Nix** — these are managed by their own package managers or updaters, not `apt`/`dnf`.
+- **Manual/portable directory extracts** — `/usr/bin/libation` is not present.
+- **Minimal desktops / headless sessions without a polkit agent (`pkexec`)** — elevation to install the `.deb`/`.rpm` fails.
+
+**Fix:**
+- **Snap / AUR / Nix / AppImage (AM/AppMan):** Update Libation using your package manager or updater instead of the in-app button. You can also uncheck **Check for new Libation versions at startup** in **Settings -> Important** so Libation stops prompting.
+- **Manual `.deb`/`.rpm` or portable installs:** Download the new package from [Releases](https://github.com/rmcrackan/Libation/releases) and install it manually (`sudo apt install ./libation.deb` or `sudo dnf5 install ./libation.rpm`).
+
 ### Linux Snap and SQLite write failures {#linux-snap-and-sqlite-write-failures}
 
 Symptoms include a crash on startup that mentions `LibationContext.db` under a path like `~/snap/libation/<number>/.local/share/Libation/`.
@@ -271,9 +295,20 @@ Symptoms include a crash on startup that mentions `LibationContext.db` under a p
 
 3. **Non-Snap build** - If you still suspect Snap confinement after the above, try a `.deb` / `.rpm` / AppImage build from [Releases](https://github.com/rmcrackan/Libation/releases) to compare behavior.
 
-## Download fails with "DRM license response not OK" or "Content license denied"
+## Download fails with "DRM license response not OK", "Content license denied", or `CustomerThrottled`
 
-These errors come from Audible refusing to grant a download license. Common causes:
+These errors come from Audible refusing to grant a download license. Depending on your Libation version, you may see:
+- **Libation 14.2.4 and earlier:** A generic "Content license denied" / "DRM license response not OK" error or a raw `CustomerThrottled` exception in the log, with no guidance on how to fix it.
+- **Libation 14.2.5:** A message explaining how to refresh your device registration by hand.
+- **Libation 14.3.0-rc.1 and newer:** Automatic detection and guided re-registration (preserving all accounts, marketplaces, and history).
+
+**Recommended fix — upgrade to the 14.3.0 release candidate:**
+- **If you are on `14.2.5` or earlier (manual upgrade):** The pre-release checkbox is not in `14.2.5`, so download and install the release candidate manually from [GitHub Releases (`v14.3.0-rc.2`)](https://github.com/rmcrackan/Libation/releases/tag/v14.3.0-rc.2) (or check the [Releases page](https://github.com/rmcrackan/Libation/releases) for the newest `Pre-release` tag). Docker users should pull the explicit release-candidate tag rather than `:latest`.
+- **If you are already on `14.3.0-rc.1` or newer (automatic upgrade):** Open **About...**, check **Include pre-releases** (in `14.3.0-rc.3+`), and click **Check for Upgrade**—or enable **Include pre-releases when checking for Libation updates** in **Settings -> Important** and save before checking **About... -> Check for Upgrade**. If the in-app upgrade fails, see [Windows `Program Files` upgrades](#windows-program-files-upgrade) or [Linux in-app upgrades](#linux-in-app-upgrade).
+
+For details on what the pre-release channel includes, see [Pre-release updates](/docs/getting-started#pre-release-updates).
+
+Common causes once you are on a current build:
 
 1. **Device-registration trouble (`CustomerThrottled` on obsolete profiles)** -- Libation automatically detects when `CustomerThrottled` is caused by an obsolete device profile or disabled Widevine. It automatically configures Android + Widevine and prompts you to sign in to re-register on your next scan or download, preserving all your account settings and marketplaces. See [Device registration](/docs/advanced/device-registration).
 2. **Volume rate limiting (`CustomerThrottled` after mass downloads)** -- downloading dozens of Plus titles in a short window or running [Scan for Better Quality Audiobooks](/docs/features/audio-file-formats#upgrading-existing-audiobooks-and-rate-limiting) to re-download your library can trigger Audible's server-side rate limits. Wait 24 to 48 hours for the block to expire, and turn on the [Daily download limit](/docs/features/daily-download-limit) (set to "All books" for bulk re-downloads) to pace your downloads.
