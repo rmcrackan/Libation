@@ -193,7 +193,7 @@ public class NetworkFileStreamTests
 	/// <summary>
 	/// Minimal HTTP range server that advertises Content-Length/Content-Range for the full
 	/// payload (or remaining range) but closes the socket after sending at most
-	/// <c>maxBytesPerResponse</c> bytes, triggering <see cref="PrematureEofException"/>.
+	/// <c>maxBytesPerResponse</c> bytes, triggering <see cref="HttpIOException"/> (<see cref="HttpRequestError.ResponseEnded"/>).
 	/// </summary>
 	private sealed class ChunkedTruncatingServer : IDisposable
 	{

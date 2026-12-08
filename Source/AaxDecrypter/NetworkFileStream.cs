@@ -184,8 +184,7 @@ public class NetworkFileStream : Stream, IUpdatable
 		DownloadTask = Task.Run(() => DownloadLoopInternal(client, response), _cancellationSource.Token);
 	}
 
-    // avoid infinite retry loops if the server consistently fails for a particular title
-    private const int MAX_TLS_RETRIES = 5;
+    // avoid infinite retry loops if the server consistently fails without making progress
     private const int MAX_NO_PROGRESS_RETRIES = 3;
 
     private sealed class PrematureEofException(string message) : WebException(message);
@@ -196,7 +195,6 @@ public class NetworkFileStream : Stream, IUpdatable
 		{
 			var startPosition = WritePosition;
 
-            var tlsRetryCount = 0;
             var noProgressRetryCount = 0;
             while (WritePosition < ContentLength && !IsCancelled)
 			{
@@ -221,11 +219,10 @@ public class NetworkFileStream : Stream, IUpdatable
                 }
                 catch (IOException e)
                     when (e.InnerException is System.ComponentModel.Win32Exception { NativeErrorCode: -2146893008 }
-                            && WritePosition != startPosition
-                            && WritePosition < ContentLength && !IsCancelled
-							&& ++tlsRetryCount <= MAX_TLS_RETRIES)
+                            && WritePosition < ContentLength && !IsCancelled)
                 {
-                    noProgressRetryCount = 0;
+                    if (!await TryWaitForNoProgressRetryAsync(startPosition))
+                        throw;
                     Serilog.Log.Logger.Warning($"TLS decryption failure at position 0x{WritePosition:X10}. Reconnecting and resuming download.");
                     (startPosition, blockResponse) = await resumeFromWritePositionAsync(client, blockResponse);
                 }
