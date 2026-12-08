@@ -420,4 +420,44 @@ public class TrackedQueueTests
 		CollectionAssert.AreEqual(new[] { a, b }, queue.Completed.ToList());
 		CollectionAssert.AreEqual(new[] { a, b, c }, queue.ToList());
 	}
+
+	[TestMethod]
+	public void Completed_SnapshotIsThreadSafeDuringConcurrentMutations()
+	{
+		var queue = new TrackedQueue<string>();
+		Exception? readerError = null;
+		using var stop = new ManualResetEventSlim(false);
+
+		var reader = new Thread(() =>
+		{
+			try
+			{
+				while (!stop.IsSet)
+				{
+					_ = queue.Completed.Count(s => s.Length > 0);
+				}
+			}
+			catch (Exception ex)
+			{
+				readerError = ex;
+			}
+		}) { IsBackground = true };
+		reader.Start();
+
+		for (int round = 0; round < 50; round++)
+		{
+			var batch = Enumerable.Range(0, 20).Select(i => $"item-{round}-{i}").ToList();
+			queue.Enqueue(batch);
+			foreach (var item in batch)
+			{
+				Assert.IsTrue(queue.TryDequeueNext(out var next) && next is not null);
+				queue.MarkCompleted(next);
+			}
+			queue.ClearCompleted();
+		}
+
+		stop.Set();
+		Assert.IsTrue(reader.Join(Patience), "Reader thread did not finish in time.");
+		Assert.IsNull(readerError, $"Concurrent Completed enumeration threw: {readerError}");
+	}
 }

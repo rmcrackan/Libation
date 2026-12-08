@@ -191,14 +191,15 @@ public class ProcessQueueViewModel : ReactiveObject
 
 	private void Queue_CompletedCountChanged(object? sender, int e)
 	{
-		var errCount = Queue.Completed.Count(p => p.Result
+		var completed = Queue.Completed;
+		var errCount = completed.Count(p => p.Result
 			is ProcessBookResult.FailedAbort
 			or ProcessBookResult.FailedSkip
 			or ProcessBookResult.FailedRetry
 			or ProcessBookResult.ValidationFail
 			or ProcessBookResult.WidevineRecommended
 			or ProcessBookResult.DiskFull);
-		var completeCount = Queue.Completed.Count(p => p.Result is ProcessBookResult.Success);
+		var completeCount = completed.Count(p => p.Result is ProcessBookResult.Success);
 
 		ErrorCount = errCount;
 		CompletedCount = completeCount;
