@@ -33,13 +33,21 @@ public class TrackedQueue<T> : IReadOnlyCollection<T>, IList, INotifyCollectionC
 	public event EventHandler<int>? QueuedCountChanged;
 	public event NotifyCollectionChangedEventHandler? CollectionChanged;
 
-	public IReadOnlyList<T> Completed => _completed;
+	/// <summary>Snapshot of completed items, safe to enumerate concurrently with queue mutations.</summary>
+	public IReadOnlyList<T> Completed
+	{
+		get
+		{
+			lock (lockObject)
+				return _completed.ToArray();
+		}
+	}
 	private List<T> Queued { get; } = new();
 
 	private readonly List<T> _active = new();
 	private readonly List<T> _completed = new();
 	private readonly object lockObject = new();
-	private int QueueStartIndex => Completed.Count + _active.Count;
+	private int QueueStartIndex => _completed.Count + _active.Count;
 
 	#region Notification dispatch
 
@@ -181,9 +189,9 @@ public class TrackedQueue<T> : IReadOnlyCollection<T>, IList, INotifyCollectionC
 		{
 			lock (lockObject)
 			{
-				if (index < Completed.Count)
-					return Completed[index];
-				int activeOffset = index - Completed.Count;
+				if (index < _completed.Count)
+					return _completed[index];
+				int activeOffset = index - _completed.Count;
 				if (activeOffset < _active.Count)
 					return _active[activeOffset];
 				int queueOffset = index - QueueStartIndex;
@@ -214,7 +222,7 @@ public class TrackedQueue<T> : IReadOnlyCollection<T>, IList, INotifyCollectionC
 			{
 				int activeIdx = _active.IndexOf(item);
 				if (activeIdx >= 0)
-					index = Completed.Count + activeIdx;
+					index = _completed.Count + activeIdx;
 			}
 			if (index < 0)
 			{
