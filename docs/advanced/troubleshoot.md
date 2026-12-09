@@ -178,14 +178,16 @@ That leaves three options: wait for signed builds, run Libation on a machine tha
 
 Code signing is in progress. Libation has applied to the [SignPath Foundation](https://signpath.io/), which signs open source projects for free. Signed builds run under Smart App Control with nothing to change on your side. The application has to be approved first, so there is no date for it; watch the [releases page](https://github.com/rmcrackan/Libation/releases). Signing will not silence every Windows warning at once, because SmartScreen keeps warning about new downloads until they earn a reputation, signed or not.
 
-> [!WARNING] Turning Smart App Control off cannot be undone
-> Windows will not turn Smart App Control back on without a reset or reinstall, so weigh that against simply waiting. An earlier version of this page suggested disabling it temporarily and re-enabling it afterwards. That is not possible; ignore that advice if you saw it.
+> [!WARNING]
+> **Re-enabling Smart App Control depends on your Windows 11 build**
+>
+> On earlier Windows 11 builds, turning Smart App Control off cannot be undone without resetting or reinstalling Windows. On up-to-date Windows 11 systems (24H2, 25H2, and 26H2 with 2026 cumulative updates), Microsoft allows turning Smart App Control back **On** from **Smart App Control settings** without a clean install, provided **optional diagnostic data** is enabled and the device is not in S Mode, organization-managed, or blocked by developer/policy settings (see [Microsoft's Smart App Control FAQ](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions#can-i-turn-smart-app-control-on-manually)). Note that turning it back on will block unsigned Libation builds again while it is active.
 
 **If it is already Off**
 
 Then the block comes from a different Application Control or Device Guard policy, normally one set by whoever manages the PC. Ask them to allow Libation.
 
-Reports: [#1873](https://github.com/rmcrackan/Libation/issues/1873), [#1876](https://github.com/rmcrackan/Libation/issues/1876), [#1967](https://github.com/rmcrackan/Libation/issues/1967).
+Reports: [#1873](https://github.com/rmcrackan/Libation/issues/1873), [#1876](https://github.com/rmcrackan/Libation/issues/1876), [#1967](https://github.com/rmcrackan/Libation/issues/1967), [#2219](https://github.com/rmcrackan/Libation/issues/2219).
 
 ### Recover from an incomplete in-app upgrade {#windows-incomplete-in-app-upgrade}
 
