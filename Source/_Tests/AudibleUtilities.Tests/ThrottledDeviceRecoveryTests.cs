@@ -262,11 +262,11 @@ BxlXqPnQ4mG66oqSFQgDEmFdMhRb2of6xL1gYYL62C80G2T7QtmPfSab
 		config.UseWidevine.Should().BeTrue();
 		Assert.AreEqual(DeviceRegistrationKind.CurrentAndroid, config.DeviceRegistrationKind);
 
-		// When Widevine is changed from disabled to enabled, ALL accounts must re-login
+		// Only accounts lacking Widevine-capable credentials (and the throttled account) are marked
 		primary.RequiresReRegistration.Should().BeTrue();
-		second.RequiresReRegistration.Should().BeTrue();
+		second.RequiresReRegistration.Should().BeFalse();
 		CollectionAssert.Contains(result.MarkedAccounts.ToList(), primary);
-		CollectionAssert.Contains(result.MarkedAccounts.ToList(), second);
+		Assert.IsFalse(result.MarkedAccounts.Contains(second));
 	}
 
 	[TestMethod]
@@ -308,22 +308,43 @@ BxlXqPnQ4mG66oqSFQgDEmFdMhRb2of6xL1gYYL62C80G2T7QtmPfSab
 	}
 
 	[TestMethod]
-	public void MarkAllAccountsForWidevine_marks_all_accounts_and_sets_CurrentAndroid()
+	public void MarkAccountsForWidevine_only_marks_non_compliant_accounts_and_sets_CurrentAndroid()
 	{
 		var config = Configuration.Instance;
 		config.DeviceRegistrationKind = DeviceRegistrationKind.Mkb79IPhone;
 
 		var settings = new AccountsSettings();
-		var acc1 = new Account("one@example.com");
-		var acc2 = new Account("two@example.com");
-		settings.Add(acc1);
-		settings.Add(acc2);
+		var iphoneAccount = new Account("iphone@example.com")
+		{
+			IdentityTokens = CreateIdentity("A2CZJZGLK2JJVM", "0123456789abcdef0123")
+		};
+		var modernAccount = new Account("modern@example.com")
+		{
+			IdentityTokens = CreateIdentity(AudibleApi.Resources.DeviceType, "0123456789abcdef0123")
+		};
+		settings.Add(iphoneAccount);
+		settings.Add(modernAccount);
 
-		ThrottledDeviceRecovery.MarkAllAccountsForWidevine(settings, config);
+		ThrottledDeviceRecovery.HasAccountsNeedingWidevineReRegistration(settings).Should().BeTrue();
+		var marked = ThrottledDeviceRecovery.MarkAccountsForWidevine(settings, config);
 
+		marked.Should().Be(1);
 		Assert.AreEqual(DeviceRegistrationKind.CurrentAndroid, config.DeviceRegistrationKind);
-		acc1.RequiresReRegistration.Should().BeTrue();
-		acc2.RequiresReRegistration.Should().BeTrue();
+		iphoneAccount.RequiresReRegistration.Should().BeTrue();
+		modernAccount.RequiresReRegistration.Should().BeFalse();
+	}
+
+	[TestMethod]
+	public void HasAccountsNeedingWidevineReRegistration_returns_false_when_all_accounts_compliant()
+	{
+		var settings = new AccountsSettings();
+		var modernAccount = new Account("modern@example.com")
+		{
+			IdentityTokens = CreateIdentity(AudibleApi.Resources.DeviceType, "0123456789abcdef0123")
+		};
+		settings.Add(modernAccount);
+
+		ThrottledDeviceRecovery.HasAccountsNeedingWidevineReRegistration(settings).Should().BeFalse();
 	}
 
 	[TestMethod]

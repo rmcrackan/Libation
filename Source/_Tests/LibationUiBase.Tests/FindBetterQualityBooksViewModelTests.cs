@@ -149,10 +149,12 @@ BxlXqPnQ4mG66oqSFQgDEmFdMhRb2of6xL1gYYL62C80G2T7QtmPfSab
 		Configuration.Instance.Request_xHE_AAC = false;
 		AudibleApiStorage.EnsureAccountsSettingsFileExists();
 
-		var account = CreateAccount("test@example.com", "0123456789abcdef0123");
+		var obsoleteAccount = CreateAccount("test@example.com", "0123456789abcdef"); // 16 hex: obsolete
+		var modernAccount = CreateAccount("modern@example.com", "0123456789abcdef0123"); // 20 hex: compliant
 		using (var persister = AudibleApiStorage.GetAccountsSettingsPersister())
 		{
-			persister.AccountsSettings.Add(account);
+			persister.AccountsSettings.Add(obsoleteAccount);
+			persister.AccountsSettings.Add(modernAccount);
 		}
 
 		var book = InsertBook("High Quality Book");
@@ -187,8 +189,8 @@ BxlXqPnQ4mG66oqSFQgDEmFdMhRb2of6xL1gYYL62C80G2T7QtmPfSab
 
 		using (var persister = AudibleApiStorage.GetAccountsSettingsPersister())
 		{
-			var reloaded = persister.AccountsSettings.Accounts[0];
-			Assert.IsTrue(reloaded.RequiresReRegistration);
+			Assert.IsTrue(persister.AccountsSettings.Accounts[0].RequiresReRegistration);
+			Assert.IsFalse(persister.AccountsSettings.Accounts[1].RequiresReRegistration);
 		}
 	}
 

@@ -199,7 +199,7 @@ partial class SettingsDialog
 		{
 			using var accounts = AudibleApiStorage.GetAccountsSettingsPersister();
 
-			if (accounts.AccountsSettings.Accounts.Count > 0)
+			if (ThrottledDeviceRecovery.HasAccountsNeedingWidevineReRegistration(accounts.AccountsSettings))
 			{
 				var choice = MessageBox.Show(this,
 					ThrottledDeviceRecovery.WidevinePromptMessage,
@@ -210,7 +210,7 @@ partial class SettingsDialog
 
 				if (choice == DialogResult.Yes)
 				{
-					ThrottledDeviceRecovery.MarkAllAccountsForWidevine(accounts.AccountsSettings, Configuration.Instance);
+					ThrottledDeviceRecovery.MarkAccountsForWidevine(accounts.AccountsSettings, Configuration.Instance);
 					return;
 				}
 

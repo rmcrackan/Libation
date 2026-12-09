@@ -28,7 +28,7 @@ public partial class Audio : UserControl
 		{
 			using var accounts = AudibleApiStorage.GetAccountsSettingsPersister();
 
-			if (accounts.AccountsSettings.Accounts.Count > 0)
+			if (ThrottledDeviceRecovery.HasAccountsNeedingWidevineReRegistration(accounts.AccountsSettings))
 			{
 				var choice = await MessageBox.Show(this.GetParentWindow(),
 					ThrottledDeviceRecovery.WidevinePromptMessage,
@@ -39,7 +39,7 @@ public partial class Audio : UserControl
 
 				if (choice == DialogResult.Yes)
 				{
-					ThrottledDeviceRecovery.MarkAllAccountsForWidevine(accounts.AccountsSettings, Configuration.Instance);
+					ThrottledDeviceRecovery.MarkAccountsForWidevine(accounts.AccountsSettings, Configuration.Instance);
 					return;
 				}
 
