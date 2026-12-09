@@ -30,13 +30,31 @@ public static class ThrottledDeviceRecovery
 
 		return !config.UseWidevine
 			|| config.DeviceRegistrationKind != DeviceRegistrationKind.CurrentAndroid
-			|| (account?.HasObsoleteDeviceRegistration() == true)
-			|| (account?.IdentityTokens is not null && !account.IdentityTokens.HasRequiredTokens(AccountCredentialStatus.RequiredAuthenticationMethods));
+			|| (account is not null && NeedsWidevineReRegistration(account));
 	}
 
 	/// <summary>
-	/// Thunks settings to CurrentAndroid and Widevine, and marks affected accounts as requiring re-registration.
-	/// Note: When Widevine is enabled, ALL accounts require re-registration regardless of whether their device type was already Android.
+	/// Returns true when an account's existing credentials do not meet Widevine / modern Android requirements.
+	/// </summary>
+	public static bool NeedsWidevineReRegistration(Account account)
+	{
+		ArgumentNullException.ThrowIfNull(account);
+
+		return account.HasObsoleteDeviceRegistration()
+			|| (account.IdentityTokens is not null && !account.IdentityTokens.HasRequiredTokens(AccountCredentialStatus.RequiredAuthenticationMethods));
+	}
+
+	/// <summary>
+	/// Returns true if any account in <paramref name="accountsSettings"/> needs re-registration for Widevine.
+	/// </summary>
+	public static bool HasAccountsNeedingWidevineReRegistration(AccountsSettings accountsSettings)
+	{
+		ArgumentNullException.ThrowIfNull(accountsSettings);
+		return accountsSettings.GetAll().Any(NeedsWidevineReRegistration);
+	}
+
+	/// <summary>
+	/// Thunks settings to CurrentAndroid and Widevine, and marks accounts that do not meet the new requirements as requiring re-registration.
 	/// </summary>
 	public static ThrottledRecoveryResult ApplyRecovery(
 		AccountsSettings accountsSettings,
@@ -66,9 +84,7 @@ public static class ThrottledDeviceRecovery
 			if (account == throttledAccount)
 				continue;
 
-			// If Widevine was newly enabled, every account needs a relogin.
-			// If Widevine was already enabled, any account with an obsolete registration or legacy tokens needs a relogin.
-			if (widevineWasDisabled || account.HasObsoleteDeviceRegistration() || (account.IdentityTokens is not null && !account.IdentityTokens.HasRequiredTokens(AccountCredentialStatus.RequiredAuthenticationMethods)))
+			if (NeedsWidevineReRegistration(account))
 			{
 				account.RequiresReRegistration = true;
 				markedAccounts.Add(account);
@@ -88,18 +104,25 @@ public static class ThrottledDeviceRecovery
 		"(All of your account settings and marketplaces will be preserved.)";
 
 	/// <summary>
-	/// Marks all accounts as requiring re-registration when Widevine is enabled, and sets DeviceRegistrationKind to CurrentAndroid.
+	/// Sets DeviceRegistrationKind to CurrentAndroid and marks only accounts that lack Widevine-capable
+	/// credentials as requiring re-registration.
 	/// </summary>
-	public static void MarkAllAccountsForWidevine(AccountsSettings accountsSettings, Configuration config)
+	public static int MarkAccountsForWidevine(AccountsSettings accountsSettings, Configuration config)
 	{
 		ArgumentNullException.ThrowIfNull(accountsSettings);
 		ArgumentNullException.ThrowIfNull(config);
 
 		config.DeviceRegistrationKind = DeviceRegistrationKind.CurrentAndroid;
+		int markedCount = 0;
 		foreach (var account in accountsSettings.GetAll())
 		{
-			account.RequiresReRegistration = true;
+			if (NeedsWidevineReRegistration(account))
+			{
+				account.RequiresReRegistration = true;
+				markedCount++;
+			}
 		}
+		return markedCount;
 	}
 
 	/// <summary>
