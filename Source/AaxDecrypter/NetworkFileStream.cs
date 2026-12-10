@@ -37,6 +37,10 @@ public class NetworkFileStream : Stream, IUpdatable
 	[JsonProperty(Required = Required.Always)]
 	public long ContentLength { get; private set; }
 
+	/// <summary> Strong ETag of the <see cref="Uri"/> resource, when provided by the server. </summary>
+	[JsonProperty]
+	public string? ETag { get; private set; }
+
 	[JsonIgnore]
 	public bool IsCancelled => _cancellationSource.IsCancellationRequested;
 
@@ -166,21 +170,48 @@ public class NetworkFileStream : Stream, IUpdatable
 		}
 
 		if (ContentLength != 0 && WritePosition > ContentLength)
-			throw new WebException($"Specified write position (0x{WritePosition:X10}) is larger than  {nameof(ContentLength)} (0x{ContentLength:X10}).");
+		{
+			Serilog.Log.Logger.Warning(
+				"Partial download {File} write position (0x{WritePosition:X10}) exceeds recorded content length (0x{ContentLength:X10}). Discarding partial data and starting over.",
+				SaveFilePath, WritePosition, ContentLength);
+			resetPartialDownload();
+		}
 
 		//Initiate connection with the first request block and
 		//get the total content length before returning.
 		var client = new HttpClient();
 		var response = await RequestNextByteRangeAsync(client);
 
-		if (ContentLength != 0 && ContentLength != response.FileSize)
-			throw new WebException($"Content length of 0x{response.FileSize:X10} differs from partially downloaded content length of 0x{ContentLength:X10}");
+		bool sizeMismatch = ContentLength != 0 && ContentLength != response.FileSize;
+		bool eTagMismatch = WritePosition > 0 && ETag is not null && response.ETag is not null && ETag != response.ETag;
+		bool positionPastEnd = WritePosition > response.FileSize;
+
+		if (sizeMismatch || eTagMismatch || positionPastEnd)
+		{
+			Serilog.Log.Logger.Warning(
+				"Partial download {File} cannot be resumed (old size: 0x{OldLength:X10}, new size: 0x{NewLength:X10}, old ETag: {OldETag}, new ETag: {NewETag}). Discarding partial data and starting over.",
+				SaveFilePath, ContentLength, response.FileSize, ETag, response.ETag);
+			response.Dispose();
+			resetPartialDownload();
+			response = await RequestNextByteRangeAsync(client);
+		}
 
 		ContentLength = response.FileSize;
+		ETag ??= response.ETag;
 
 		_downloadedPiece = new EventWaitHandle(false, EventResetMode.AutoReset);
 		//Hand off the client and the open request to the downloader to download and write data to file.
 		DownloadTask = Task.Run(() => DownloadLoopInternal(client, response), _cancellationSource.Token);
+
+		void resetPartialDownload()
+		{
+			WritePosition = 0;
+			ContentLength = 0;
+			ETag = null;
+			_writeFile.SetLength(0);
+			_writeFile.Position = 0;
+			_readFile.Position = 0;
+		}
 	}
 
     // avoid infinite retry loops if the server consistently fails for a particular title
@@ -290,7 +321,7 @@ public class NetworkFileStream : Stream, IUpdatable
                     throw new WebException(
                         "The response did not contain a Content-Length.");
 
-                return new BlockResponse(response, fileSize, fileSize);
+                return new BlockResponse(response, fileSize, fileSize, strongETag(response));
             }
 
             if (response.StatusCode != HttpStatusCode.PartialContent)
@@ -302,7 +333,7 @@ public class NetworkFileStream : Stream, IUpdatable
             var rangeSize = response.Content.Headers.ContentLength ??
             throw new WebException($"The response did not contain a {nameof(response.Content.Headers.ContentLength)};");
 
-            return new BlockResponse(response, rangeSize, totalSize);
+            return new BlockResponse(response, rangeSize, totalSize, strongETag(response));
         }
         catch
         {
@@ -311,7 +342,10 @@ public class NetworkFileStream : Stream, IUpdatable
         }
     }
 
-    private readonly record struct BlockResponse(HttpResponseMessage Response, long BlockSize, long FileSize) : IDisposable
+    private static string? strongETag(HttpResponseMessage response)
+        => response.Headers.ETag is { IsWeak: false } tag ? tag.Tag : null;
+
+    private readonly record struct BlockResponse(HttpResponseMessage Response, long BlockSize, long FileSize, string? ETag) : IDisposable
 	{
 		public void Dispose() => Response?.Dispose();
 	}
