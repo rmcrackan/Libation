@@ -21,4 +21,18 @@ public class WidevineDeviceTests
 		// The bytes are right-aligned, with zeroes filling the missing leading bytes.
 		CollectionAssert.AreEqual(new byte[] { 0x00, 0x00, 0x12, 0x34 }, signature);
 	}
+
+	[TestMethod]
+	public void PssSha1Signer_preserves_signature_that_is_already_modulus_length()
+	{
+		// A signature that already has the modulus length.
+		var properSignature = new BigInteger([0x80, 0x34, 0x56, 0x78], isUnsigned: true, isBigEndian: true);
+
+		// Padding should leave an already-correctly-sized signature unchanged.
+		var signature = Device.PssSha1Signer.PadSignature(
+			properSignature,
+			modulusLength: 4);
+
+		CollectionAssert.AreEqual(new byte[] { 0x80, 0x34, 0x56, 0x78 }, signature);
+	}
 }
