@@ -122,6 +122,84 @@ public class NetworkFileStreamResumeMismatchTests
 		CollectionAssert.AreEqual(new long[] { partialLen }, server.RequestedStartOffsets);
 	}
 
+	[TestMethod]
+	public async Task BeginDownloadingAsync_resets_partial_when_server_returns_416()
+	{
+		var oldPayload = MakePayload(2048, seed: 7);
+		var newPayload = MakePayload(512, seed: 8);
+		using var server = new RangeTestServer(newPayload, eTag: "\"shrunk-etag\"");
+		using var dir = new TempDir();
+
+		var filePath = Path.Combine(dir.Path, "book.aaxc");
+		var partialLen = 1024;
+		await File.WriteAllBytesAsync(filePath, oldPayload[..partialLen]);
+
+		// WritePosition <= recorded ContentLength, but > server's new file size -> server returns 416.
+		var nfs = DeserializePartial(filePath, server.Url, writePosition: partialLen, contentLength: oldPayload.Length, eTag: "\"old-etag\"");
+		await using (nfs)
+		{
+			await nfs.BeginDownloadingAsync();
+			await nfs.DownloadTask!;
+
+			Assert.IsNull(nfs.DownloadException);
+			Assert.AreEqual(newPayload.Length, nfs.ContentLength);
+			Assert.AreEqual(newPayload.Length, nfs.WritePosition);
+			Assert.AreEqual("\"shrunk-etag\"", nfs.ETag);
+		}
+
+		CollectionAssert.AreEqual(newPayload, await File.ReadAllBytesAsync(filePath));
+		CollectionAssert.AreEqual(new long[] { partialLen, 0 }, server.RequestedStartOffsets);
+	}
+
+	[TestMethod]
+	public async Task DownloadLoop_fails_when_reconnect_etag_changes()
+	{
+		var payload = MakePayload(1024, seed: 9);
+		var requestCount = 0;
+		using var server = new RangeTestServer((reqNum, start) =>
+		{
+			requestCount = reqNum;
+			return reqNum == 1
+				? (payload, "\"etag-1\"", 512)
+				: (payload, "\"etag-2\"", null);
+		});
+		using var dir = new TempDir();
+
+		var filePath = Path.Combine(dir.Path, "book.aaxc");
+		var nfs = new NetworkFileStream(filePath, new Uri(server.Url), 0);
+		await using (nfs)
+		{
+			await nfs.BeginDownloadingAsync();
+			await nfs.DownloadTask!;
+
+			Assert.IsInstanceOfType<WebException>(nfs.DownloadException);
+			Assert.AreEqual(512, nfs.WritePosition);
+			Assert.AreEqual(2, requestCount);
+		}
+	}
+
+	[TestMethod]
+	public async Task DownloadLoop_fails_when_reconnect_content_length_changes()
+	{
+		var payload1 = MakePayload(1024, seed: 10);
+		var payload2 = MakePayload(2048, seed: 11);
+		using var server = new RangeTestServer((reqNum, start) => reqNum == 1
+			? (payload1, null, 512)
+			: (payload2, null, null));
+		using var dir = new TempDir();
+
+		var filePath = Path.Combine(dir.Path, "book.aaxc");
+		var nfs = new NetworkFileStream(filePath, new Uri(server.Url), 0);
+		await using (nfs)
+		{
+			await nfs.BeginDownloadingAsync();
+			await nfs.DownloadTask!;
+
+			Assert.IsInstanceOfType<WebException>(nfs.DownloadException);
+			Assert.AreEqual(512, nfs.WritePosition);
+		}
+	}
+
 	private static byte[] MakePayload(int length, int seed)
 	{
 		var data = new byte[length];
@@ -158,16 +236,20 @@ public class NetworkFileStreamResumeMismatchTests
 	{
 		private readonly TcpListener listener = new(IPAddress.Loopback, 0);
 		private readonly CancellationTokenSource stop = new();
-		private readonly byte[] payload;
-		private readonly string? eTag;
+		private readonly Func<int, long, (byte[] Payload, string? ETag, int? MaxBodyBytes)> responseFactory;
+		private int requestCounter;
 
 		public System.Collections.Generic.List<long> RequestedStartOffsets { get; } = new();
 		public string Url => $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/book.aaxc";
 
 		public RangeTestServer(byte[] payload, string? eTag)
+			: this((_, _) => (payload, eTag, null))
 		{
-			this.payload = payload;
-			this.eTag = eTag;
+		}
+
+		public RangeTestServer(Func<int, long, (byte[] Payload, string? ETag, int? MaxBodyBytes)> responseFactory)
+		{
+			this.responseFactory = responseFactory;
 			listener.Start();
 			_ = Task.Run(ServeAsync);
 		}
@@ -202,21 +284,37 @@ public class NetworkFileStreamResumeMismatchTests
 							start = s;
 					}
 				}
+				int reqNum;
 				lock (RequestedStartOffsets)
+				{
 					RequestedStartOffsets.Add(start);
+					reqNum = ++requestCounter;
+				}
+
+				var (payload, eTag, maxBodyBytes) = responseFactory(reqNum, start);
+				if (start >= payload.Length)
+				{
+					var errHeaders = Encoding.ASCII.GetBytes(
+						$"HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{payload.Length}\r\nConnection: close\r\n\r\n");
+					await stream.WriteAsync(errHeaders, stop.Token);
+					await stream.FlushAsync(stop.Token);
+					return;
+				}
 
 				int len = payload.Length - (int)start;
+				int bytesToSend = maxBodyBytes.HasValue ? Math.Min(len, maxBodyBytes.Value) : len;
+				long end = start + bytesToSend - 1;
 				var sb = new StringBuilder();
 				sb.Append("HTTP/1.1 206 Partial Content\r\n");
-				sb.Append($"Content-Range: bytes {start}-{payload.Length - 1}/{payload.Length}\r\n");
-				sb.Append($"Content-Length: {len}\r\n");
+				sb.Append($"Content-Range: bytes {start}-{end}/{payload.Length}\r\n");
+				sb.Append($"Content-Length: {bytesToSend}\r\n");
 				if (eTag is not null)
 					sb.Append($"ETag: {eTag}\r\n");
 				sb.Append("Connection: close\r\n\r\n");
 
 				var headers = Encoding.ASCII.GetBytes(sb.ToString());
 				await stream.WriteAsync(headers, stop.Token);
-				await stream.WriteAsync(payload.AsMemory((int)start, len), stop.Token);
+				await stream.WriteAsync(payload.AsMemory((int)start, bytesToSend), stop.Token);
 				await stream.FlushAsync(stop.Token);
 			}
 		}

@@ -180,13 +180,21 @@ public class NetworkFileStream : Stream, IUpdatable
 		//Initiate connection with the first request block and
 		//get the total content length before returning.
 		var client = new HttpClient();
-		var response = await RequestNextByteRangeAsync(client);
+		BlockResponse response;
+		try
+		{
+			response = await RequestNextByteRangeAsync(client);
+		}
+		catch (RangeNotSatisfiableException) when (WritePosition > 0)
+		{
+			Serilog.Log.Logger.Warning(
+				"Partial download {File} write position (0x{WritePosition:X10}) was rejected by server (416 Range Not Satisfiable). Discarding partial data and starting over.",
+				SaveFilePath, WritePosition);
+			resetPartialDownload();
+			response = await RequestNextByteRangeAsync(client);
+		}
 
-		bool sizeMismatch = ContentLength != 0 && ContentLength != response.FileSize;
-		bool eTagMismatch = WritePosition > 0 && ETag is not null && response.ETag is not null && ETag != response.ETag;
-		bool positionPastEnd = WritePosition > response.FileSize;
-
-		if (sizeMismatch || eTagMismatch || positionPastEnd)
+		if (isResumeMismatch(response))
 		{
 			Serilog.Log.Logger.Warning(
 				"Partial download {File} cannot be resumed (old size: 0x{OldLength:X10}, new size: 0x{NewLength:X10}, old ETag: {OldETag}, new ETag: {NewETag}). Discarding partial data and starting over.",
@@ -219,6 +227,12 @@ public class NetworkFileStream : Stream, IUpdatable
     private const int MAX_EOF_RETRIES = 5;
 
     private sealed class PrematureEofException(string message) : WebException(message);
+    private sealed class RangeNotSatisfiableException(string message) : WebException(message);
+
+    private bool isResumeMismatch(BlockResponse response)
+        => (ContentLength != 0 && ContentLength != response.FileSize)
+        || (WritePosition > 0 && ETag is not null && response.ETag is not null && ETag != response.ETag)
+        || WritePosition > response.FileSize;
 
     private async Task DownloadLoopInternal(HttpClient client, BlockResponse blockResponse)
 	{
@@ -290,6 +304,16 @@ public class NetworkFileStream : Stream, IUpdatable
 		_writeFile.Position = WritePosition;
 		currentBlock.Dispose();
 		var nextBlock = await RequestNextByteRangeAsync(client);
+
+		if (isResumeMismatch(nextBlock))
+		{
+			nextBlock.Dispose();
+			throw new WebException(
+				$"Remote file at {Uri.Host} changed during download at position 0x{WritePosition:X10} " +
+				$"(expected size: 0x{ContentLength:X10}, actual: 0x{nextBlock.FileSize:X10}, expected ETag: {ETag}, actual: {nextBlock.ETag}).");
+		}
+
+		ETag ??= nextBlock.ETag;
 		Serilog.Log.Logger.Debug($"Resuming the file download starting at position 0x{WritePosition:X10}.");
 		return (WritePosition, nextBlock);
 	}
@@ -323,6 +347,9 @@ public class NetworkFileStream : Stream, IUpdatable
 
                 return new BlockResponse(response, fileSize, fileSize, strongETag(response));
             }
+
+            if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+                throw new RangeNotSatisfiableException($"Server at {Uri.Host} responded with 416 Range Not Satisfiable at position 0x{WritePosition:X10}.");
 
             if (response.StatusCode != HttpStatusCode.PartialContent)
                 throw new WebException($"Server at {Uri.Host} responded with unexpected status code: {response.StatusCode}.");
